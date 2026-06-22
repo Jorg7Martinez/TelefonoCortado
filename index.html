@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teléfono Cortado</title>
+<style>
+  :root{--oro:#ffd000;--tinta:#1a1037;--morado:#46178f;--verde:#26890c;--azul:#1368ce;--sombra:0 8px 24px rgba(0,0,0,.25);}
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:var(--tinta);background:linear-gradient(135deg,#46178f,#6a2bbd 55%,#1368ce);min-height:100%;}
+  .wrap{max-width:760px;margin:0 auto;padding:16px;min-height:100vh;display:flex;flex-direction:column;}
+  .screen{display:none;flex:1;flex-direction:column;}
+  .screen.active{display:flex;}
+  button{font-family:inherit;cursor:pointer;border:none;border-radius:14px;font-weight:800;transition:transform .08s;}
+  button:active{transform:scale(.96);}
+  button:disabled{opacity:.5;cursor:not-allowed;}
+  .btn{background:var(--oro);color:#3a1d00;font-size:19px;padding:14px 28px;box-shadow:0 6px 0 #b89400;width:100%;}
+  .card{background:#fff;border-radius:22px;box-shadow:var(--sombra);padding:24px;}
+  .center{align-items:center;justify-content:center;text-align:center;}
+  .logo{font-size:clamp(28px,8vw,48px);font-weight:900;color:#fff;text-shadow:0 5px 0 rgba(0,0,0,.25);text-align:center;}
+  .logo .e{color:var(--oro);}
+  .byline{color:#fff9;font-weight:700;letter-spacing:2px;text-align:center;margin:6px 0 18px;}
+  input,textarea{width:100%;font-size:18px;padding:13px;border-radius:12px;border:2px solid #ddd;font-weight:700;color:var(--tinta);font-family:inherit;}
+  input{text-align:center;margin-bottom:12px;}
+  .err{background:#ffd9d9;color:#a00;border-radius:12px;padding:10px;font-weight:700;margin-top:8px;display:none;}
+  .topbar{display:flex;align-items:center;gap:8px;margin-bottom:10px;}
+  .me{background:#ffffff26;color:#fff;border-radius:30px;padding:7px 14px;font-weight:800;font-size:14px;}
+  .me b{color:var(--oro);}
+  .timer{margin-left:auto;background:#ffffff26;color:#fff;border-radius:30px;padding:7px 14px;font-weight:900;}
+  .result{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;}
+  .result .ic{font-size:64px;}
+  .result .msg{font-size:26px;font-weight:900;margin:8px 0;}
+  .result .sub{font-size:16px;opacity:.9;}
+  .instr{color:#fff;font-weight:900;font-size:clamp(18px,4vw,24px);text-align:center;margin:6px 0;}
+  .prompt-text{background:var(--oro);color:#3a1d00;border-radius:14px;padding:16px;text-align:center;font-weight:900;font-size:clamp(20px,5vw,30px);margin-bottom:10px;}
+  .pcwrap{position:relative;width:100%;height:34vh;background:#fff;border-radius:14px;box-shadow:var(--sombra);overflow:hidden;margin-bottom:10px;}
+  .pcwrap canvas{width:100%;height:100%;display:block;}
+  .tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:center;margin-bottom:6px;}
+  .sw{width:30px;height:30px;border-radius:8px;border:3px solid rgba(255,255,255,.4);cursor:pointer;}
+  .sw.sel{border-color:#1a1037;transform:scale(1.1);}
+  .tool{background:#fff;color:var(--tinta);border-radius:9px;padding:7px 12px;font-size:13px;font-weight:800;}
+  #drawWrap{position:relative;width:100%;flex:1;min-height:40vh;background:#fff;border-radius:14px;box-shadow:var(--sombra);overflow:hidden;margin-bottom:8px;}
+  #drawCanvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;}
+  textarea{min-height:90px;resize:vertical;text-align:left;margin-bottom:10px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- JOIN -->
+  <section id="join" class="screen center active">
+    <div class="logo">Teléfono <span class="e">Cortado</span></div>
+    <div class="byline">by Jorge Martinez</div>
+    <div class="card">
+      <input id="pinIn" inputmode="numeric" maxlength="6" placeholder="PIN de la sala">
+      <input id="nameIn" maxlength="16" placeholder="Tu nombre">
+      <button class="btn" id="joinBtn">Entrar</button>
+      <div class="err" id="joinErr"></div>
+    </div>
+  </section>
+
+  <!-- WAIT -->
+  <section id="wait" class="screen">
+    <div class="topbar"><span class="me" id="meW">Tú</span></div>
+    <div class="result"><div class="ic">⏳</div><div class="msg" id="waitMsg">¡Estás dentro!</div><div class="sub" id="waitSub">Espera a que el maestro empiece…</div></div>
+  </section>
+
+  <!-- TASK -->
+  <section id="task" class="screen">
+    <div class="topbar"><span class="me" id="meT">Tú</span><span class="timer" id="taskTimer"></span></div>
+    <div class="instr" id="instr">…</div>
+    <div class="prompt-text" id="promptText" style="display:none;"></div>
+    <div class="pcwrap" id="promptWrap" style="display:none;"><canvas id="promptCanvas"></canvas></div>
+    <div class="tools" id="tools" style="display:none;"></div>
+    <div id="drawWrap" style="display:none;"><canvas id="drawCanvas"></canvas></div>
+    <textarea id="textInput" style="display:none;" maxlength="80" placeholder="Escribe aquí…"></textarea>
+    <button class="btn" id="submitBtn">Enviar</button>
+  </section>
+
+  <!-- PRESENT -->
+  <section id="present" class="screen">
+    <div class="topbar"><span class="me" id="meP">Tú</span></div>
+    <div class="result"><div class="ic">📺</div><div class="msg">¡A reír!</div><div class="sub">Mira la pantalla del maestro: están mostrando las cadenas.</div></div>
+  </section>
+
+  <!-- DONE -->
+  <section id="done" class="screen">
+    <div class="topbar"><span class="me" id="meD">Tú</span></div>
+    <div class="result"><div class="ic">🎉</div><div class="msg">¡Gracias por jugar!</div></div>
+  </section>
+
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDbJ7uDEL65purGHQF-q4jNAyHMqO3v8jM",
+  authDomain: "game-quiz-j.firebaseapp.com",
+  databaseURL: "https://game-quiz-j-default-rtdb.firebaseio.com",
+  projectId: "game-quiz-j",
+  storageBucket: "game-quiz-j.firebasestorage.app",
+  messagingSenderId: "402367013603",
+  appId: "1:402367013603:web:1af001062cbd3a51aedbd6"
+};
+
+const PEN=['#1a1037','#e21b3c','#1368ce','#26890c','#ff8800'];
+const $=id=>document.getElementById(id);
+function show(s){document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));$(s).classList.add('active');window.scrollTo(0,0);}
+let db=null;
+let P={ pin:null, pid:'p'+Math.random().toString(36).slice(2,9), name:'', myIndex:-1, taskStep:-1, submittedStep:-1,
+  ctx:null, drawing:false, last:null, strokes:[], curStroke:null, penColor:'#1a1037', tId:null, mode:null };
+
+try{ firebase.initializeApp(firebaseConfig); db=firebase.database(); }catch(e){}
+function setMe(){ document.querySelectorAll('.me').forEach(el=>{ if(el.id.startsWith('me')) el.innerHTML=`<b>${P.name}</b>`; }); }
+
+function joinGame(){
+  const pin=$('pinIn').value.trim(), name=$('nameIn').value.trim();
+  $('joinErr').style.display='none';
+  if(typeof firebase==='undefined'||!db) return jErr('No se pudo cargar Firebase. Conéctate a internet y recarga (F5). Si tu red bloquea gstatic.com, prueba con datos del celular u otra red.');
+  if(pin.length<4) return jErr('Escribe el PIN del maestro.');
+  if(!name) return jErr('Escribe tu nombre.');
+  db.ref('rooms/'+pin).once('value').then(snap=>{
+    if(!snap.exists()) return jErr('No existe una sala con ese PIN.');
+    const r=snap.val(); if(r.phase!=='lobby') return jErr('El juego ya empezó; pídele al maestro una sala nueva.');
+    P.pin=pin; P.name=name; setMe();
+    db.ref('rooms/'+pin+'/players/'+P.pid).set({ name:name, joinedAt:Date.now() }).then(()=>listen());
+  }).catch(e=>jErr('Error: '+e.message));
+}
+function jErr(m){ $('joinErr').style.display='block'; $('joinErr').textContent=m; }
+
+function listen(){ db.ref('rooms/'+P.pin).on('value',snap=>{ const r=snap.val(); if(!r)return; render(r); }); }
+
+function render(r){
+  setMe();
+  if(r.phase==='lobby'){ $('waitMsg').textContent='¡Estás dentro!'; $('waitSub').textContent='Espera a que el maestro empiece…'; show('wait'); return; }
+  if(r.phase==='present'){ clearInterval(P.tId); show('present'); return; }
+  if(r.phase==='done'){ clearInterval(P.tId); show('done'); return; }
+  if(r.phase==='step'){
+    P.myIndex = (r.order||[]).indexOf(P.pid);
+    if(P.myIndex<0){ $('waitMsg').textContent='Entraste tarde'; $('waitSub').textContent='Observa la pantalla del maestro.'; show('wait'); return; }
+    if(P.submittedStep===r.step){ $('waitMsg').textContent='¡Enviado! ✅'; $('waitSub').textContent='Espera a que todos terminen…'; show('wait'); return; }
+    if(P.taskStep!==r.step){ P.taskStep=r.step; setupTask(r); }
+  }
+}
+
+function bookOf(idx,step,n){ return ((idx-step)%n+n)%n; }
+
+function setupTask(r){
+  clearInterval(P.tId);
+  const n=r.n, step=r.step, b=bookOf(P.myIndex,step,n);
+  P.strokes=[]; P.mode = r.stepType; // 'write' o 'draw'
+  // reset áreas
+  $('promptText').style.display='none'; $('promptWrap').style.display='none'; $('tools').style.display='none'; $('drawWrap').style.display='none'; $('textInput').style.display='none';
+  $('textInput').value=''; $('submitBtn').disabled=false;
+
+  function showInputs(prevEntry){
+    if(step===0){
+      $('instr').textContent='Escribe una frase para empezar (graciosa, o sobre programación)';
+      $('textInput').style.display='block'; $('textInput').focus();
+    } else if(r.stepType==='draw'){
+      // recibí TEXTO, debo dibujarlo
+      $('instr').textContent='Dibuja esto:';
+      $('promptText').style.display='block'; $('promptText').textContent=(prevEntry&&prevEntry.text)||'(sin texto)';
+      $('tools').style.display='flex'; $('drawWrap').style.display='block';
+      setupCanvas(); buildTools();
+    } else {
+      // recibí DIBUJO, debo adivinar (escribir)
+      $('instr').textContent='¿Qué es este dibujo? Escríbelo:';
+      $('promptWrap').style.display='block'; renderPrompt((prevEntry&&prevEntry.img)||[]);
+      $('textInput').style.display='block'; $('textInput').focus();
+    }
+  }
+  if(step===0){ showInputs(null); }
+  else { db.ref('gartic/'+P.pin+'/books/'+b+'/'+(step-1)).once('value').then(s=>showInputs(s.val())); }
+
+  // temporizador
+  const dur=r.duration||60, started=r.startedAt||Date.now();
+  function tick(){ const left=Math.ceil(dur-(Date.now()-started)/1000); $('taskTimer').textContent=(left>0?left:0)+'s';
+    if(left<=0){ clearInterval(P.tId); doSubmit(r,true); } }
+  tick(); P.tId=setInterval(tick,500);
+  show('task');
+}
+
+/* canvas para dibujar */
+function setupCanvas(){ const c=$('drawCanvas'),w=$('drawWrap'); c.width=w.clientWidth||320; c.height=w.clientHeight||300;
+  const ctx=c.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,c.width,c.height); ctx.lineCap='round'; ctx.lineJoin='round'; P.ctx=ctx; }
+function buildTools(){ const tb=$('tools'); tb.innerHTML='';
+  PEN.forEach(col=>{ const s=document.createElement('div'); s.className='sw'+(col===P.penColor?' sel':''); s.style.background=col;
+    s.onclick=()=>{ P.penColor=col; tb.querySelectorAll('.sw').forEach(x=>x.classList.remove('sel')); s.classList.add('sel'); }; tb.appendChild(s); });
+  const er=document.createElement('button'); er.className='tool'; er.textContent='Borrador'; er.onclick=()=>{ P.penColor='#ffffff'; tb.querySelectorAll('.sw').forEach(x=>x.classList.remove('sel')); }; tb.appendChild(er);
+  const cl=document.createElement('button'); cl.className='tool'; cl.textContent='Limpiar'; cl.onclick=()=>{ P.strokes=[]; if(P.ctx){ const c=$('drawCanvas'); P.ctx.fillStyle='#fff'; P.ctx.fillRect(0,0,c.width,c.height); } }; tb.appendChild(cl); }
+function cpos(e){ const c=$('drawCanvas'),r=c.getBoundingClientRect(); return {x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height}; }
+function penW(){ return P.penColor==='#ffffff'?0.05:0.008; }
+function initCanvasEvents(){ const c=$('drawCanvas');
+  c.addEventListener('pointerdown',e=>{ if(!P.ctx)return; P.drawing=true; const p=cpos(e); P.last=p; P.curStroke={c:P.penColor,w:penW(),pts:[[r3(p.x),r3(p.y)]]};
+    try{c.setPointerCapture(e.pointerId);}catch(_){} });
+  c.addEventListener('pointermove',e=>{ if(!P.drawing||!P.ctx)return; const p=cpos(e); const cv=$('drawCanvas');
+    P.ctx.strokeStyle=P.penColor; P.ctx.lineWidth=penW()*cv.width; P.ctx.beginPath(); P.ctx.moveTo(P.last.x*cv.width,P.last.y*cv.height); P.ctx.lineTo(p.x*cv.width,p.y*cv.height); P.ctx.stroke();
+    P.last=p; if(P.curStroke) P.curStroke.pts.push([r3(p.x),r3(p.y)]); });
+  const stop=()=>{ if(P.drawing){ P.drawing=false; if(P.curStroke&&P.curStroke.pts.length){ P.strokes.push(P.curStroke); } P.curStroke=null; } };
+  c.addEventListener('pointerup',stop); c.addEventListener('pointercancel',stop); }
+function r3(x){ return Math.round(x*1000)/1000; }
+/* render del dibujo recibido (solo lectura) */
+function renderPrompt(img){ const c=$('promptCanvas'),w=$('promptWrap'); c.width=w.clientWidth; c.height=w.clientHeight;
+  const ctx=c.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,c.width,c.height); ctx.lineCap='round'; ctx.lineJoin='round';
+  (img||[]).forEach(st=>{ if(!st||!st.pts||!st.pts.length)return; ctx.strokeStyle=st.c||'#1a1037'; ctx.lineWidth=(st.w||0.008)*c.width; ctx.beginPath();
+    st.pts.forEach((p,i)=>{ const x=p[0]*c.width,y=p[1]*c.height; if(i===0)ctx.moveTo(x,y); else ctx.lineTo(x,y); }); ctx.stroke(); }); }
+
+function doSubmit(r, auto){
+  if(P.submittedStep===r.step) return;
+  const n=r.n, step=r.step, b=bookOf(P.myIndex,step,n);
+  let entry;
+  if(P.mode==='draw'){ if(P.drawing&&P.curStroke){ P.strokes.push(P.curStroke); P.curStroke=null; P.drawing=false; } entry={type:'draw',by:P.pid,img:P.strokes||[]}; }
+  else { const t=$('textInput').value.trim(); entry={type:'text',by:P.pid,text:t|| (auto?'(sin respuesta)':'')}; if(!t && !auto){ return; } }
+  P.submittedStep=step; clearInterval(P.tId); $('submitBtn').disabled=true;
+  db.ref('gartic/'+P.pin+'/books/'+b+'/'+step).set(entry);
+  db.ref('rooms/'+P.pin+'/submitted/'+step+'/'+P.pid).set(true);
+  $('waitMsg').textContent='¡Enviado! ✅'; $('waitSub').textContent='Espera a que todos terminen…'; show('wait');
+}
+
+$('joinBtn').onclick=joinGame;
+$('submitBtn').onclick=()=>{ /* obtener r actual */ db.ref('rooms/'+P.pin).once('value').then(s=>{ const r=s.val(); if(r&&r.phase==='step') doSubmit(r,false); }); };
+$('textInput').addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); $('submitBtn').click(); } });
+initCanvasEvents();
+</script>
+</body>
+</html>
