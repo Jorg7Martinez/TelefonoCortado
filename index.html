@@ -27,7 +27,11 @@
   .topbar{display:flex;align-items:center;gap:8px;margin-bottom:10px;}
   .me{background:#ffffff26;color:#fff;border-radius:30px;padding:7px 14px;font-weight:800;font-size:14px;}
   .me b{color:var(--oro);}
-  .timer{margin-left:auto;background:#ffffff26;color:#fff;border-radius:30px;padding:7px 14px;font-weight:900;}
+  .timer{margin-left:auto;background:#ffffff26;color:var(--oro);border-radius:30px;padding:8px 20px;font-weight:900;font-size:28px;}
+  .mini-lbl{color:#fff;font-weight:800;text-align:center;margin-bottom:6px;font-size:15px;}
+  #miniScore{color:var(--oro);}
+  #miniArea{position:relative;width:100%;flex:1;min-height:34vh;background:#ffffff14;border-radius:16px;overflow:hidden;border:2px dashed #ffffff33;}
+  .mcircle{position:absolute;border-radius:50%;cursor:pointer;box-shadow:0 4px 10px rgba(0,0,0,.3);}
   .result{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;}
   .result .ic{font-size:64px;}
   .result .msg{font-size:26px;font-weight:900;margin:8px 0;}
@@ -43,6 +47,16 @@
   #drawWrap{position:relative;width:100%;flex:1;min-height:40vh;background:#fff;border-radius:14px;box-shadow:var(--sombra);overflow:hidden;margin-bottom:8px;}
   #drawCanvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;}
   textarea{min-height:90px;resize:vertical;text-align:left;margin-bottom:10px;}
+  #cTabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;}
+  .ctab{background:#ffffff33;color:#fff;border-radius:10px;padding:7px 10px;font-size:12px;font-weight:800;cursor:pointer;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:2px solid transparent;}
+  .ctab.sel{background:#fff;color:var(--tinta);border-color:var(--oro);}
+  .ctab.done{outline:2px solid #3ddc84;}
+  #cDrawWrap{position:relative;width:100%;flex:1;min-height:36vh;background:#fff;border-radius:14px;box-shadow:var(--sombra);overflow:hidden;margin-bottom:6px;}
+  #cCanvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;}
+  #cvGrid{flex:1;overflow-y:auto;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:4px;align-content:start;}
+  .cvcard{background:#fff;border-radius:12px;box-shadow:var(--sombra);overflow:hidden;cursor:pointer;border:3px solid transparent;}
+  .cvcard.voted{border-color:#3ddc84;}
+  .cvcard canvas{width:100%;height:120px;display:block;}
 </style>
 </head>
 <body>
@@ -63,7 +77,11 @@
   <!-- WAIT -->
   <section id="wait" class="screen">
     <div class="topbar"><span class="me" id="meW">Tú</span></div>
-    <div class="result"><div class="ic">⏳</div><div class="msg" id="waitMsg">¡Estás dentro!</div><div class="sub" id="waitSub">Espera a que el maestro empiece…</div></div>
+    <div class="result" id="waitResult"><div class="ic">⏳</div><div class="msg" id="waitMsg">¡Estás dentro!</div><div class="sub" id="waitSub">Espera a que el maestro empiece…</div></div>
+    <div id="miniGame" style="display:none;flex-direction:column;flex:1;width:100%;">
+      <div class="mini-lbl">Mientras esperas: ¡atrapa los círculos! · Puntos: <span id="miniScore">0</span></div>
+      <div id="miniArea"></div>
+    </div>
   </section>
 
   <!-- TASK -->
@@ -87,7 +105,33 @@
   <!-- DONE -->
   <section id="done" class="screen">
     <div class="topbar"><span class="me" id="meD">Tú</span></div>
-    <div class="result"><div class="ic">🎉</div><div class="msg">¡Gracias por jugar!</div></div>
+    <div class="result"><div class="ic">🎉</div><div class="msg">¡Gracias por jugar!</div><div class="sub" id="doneScore"></div></div>
+  </section>
+
+  <!-- COPIA: ESCRIBIR -->
+  <section id="cWrite" class="screen">
+    <div class="topbar"><span class="me" id="cMeW">Tú</span><span class="timer" id="cwTimer"></span></div>
+    <div class="instr">Escribe una frase secreta (graciosa o sobre programación):</div>
+    <textarea id="cwInput" maxlength="80" placeholder="ej: un gato programando en pijama"></textarea>
+    <button class="btn" id="cwSend">Enviar</button>
+  </section>
+
+  <!-- COPIA: DIBUJAR -->
+  <section id="cDraw" class="screen">
+    <div class="topbar"><span class="me" id="cMeD">Tú</span><span class="timer" id="cdTimer"></span></div>
+    <div id="cTabs"></div>
+    <div class="prompt-text" id="cPrompt">…</div>
+    <div class="tools" id="cTools"></div>
+    <div id="cDrawWrap"><canvas id="cCanvas"></canvas></div>
+    <div style="color:#fff;text-align:center;font-size:13px;font-weight:600;opacity:.9;">Cambia de pestaña para dibujar cada frase. Se envía solo al acabar el tiempo.</div>
+  </section>
+
+  <!-- COPIA: VOTAR -->
+  <section id="cVote" class="screen">
+    <div class="topbar"><span class="me" id="cMeV">Tú</span></div>
+    <div class="prompt-text" id="cvPrompt">…</div>
+    <div class="instr" id="cvInstr">Toca el dibujo que mejor representa la frase:</div>
+    <div id="cvGrid"></div>
   </section>
 
 </div>
@@ -110,7 +154,8 @@ const $=id=>document.getElementById(id);
 function show(s){document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));$(s).classList.add('active');window.scrollTo(0,0);}
 let db=null;
 let P={ pin:null, pid:'p'+Math.random().toString(36).slice(2,9), name:'', myIndex:-1, taskStep:-1, submittedStep:-1,
-  ctx:null, drawing:false, last:null, strokes:[], curStroke:null, penColor:'#1a1037', tId:null, mode:null };
+  ctx:null, drawing:false, last:null, strokes:[], curStroke:null, penColor:'#1a1037', tId:null, mode:null, miniOn:false, miniSpawn:null, miniScore:0,
+  cPhaseSet:'', cSubW:false, cSubD:false, cTasks:[], cPrompts:{}, cStrokes:{}, cCur:null, cctx:null, cdrawing:false, clast:null, ccurStroke:null, cpen:'#1a1037', ctId:null, cVoted:{}, cVoteKey:-1 };
 
 try{ firebase.initializeApp(firebaseConfig); db=firebase.database(); }catch(e){}
 function setMe(){ document.querySelectorAll('.me').forEach(el=>{ if(el.id.startsWith('me')) el.innerHTML=`<b>${P.name}</b>`; }); }
@@ -134,7 +179,10 @@ function listen(){ db.ref('rooms/'+P.pin).on('value',snap=>{ const r=snap.val();
 
 function render(r){
   setMe();
-  if(r.phase==='lobby'){ $('waitMsg').textContent='¡Estás dentro!'; $('waitSub').textContent='Espera a que el maestro empiece…'; show('wait'); return; }
+  if(r.mode==='copia'){ renderCopia(r); return; }
+  if(r.kicked && r.kicked[P.pid]){ clearInterval(P.tId); stopMini(); db.ref('rooms/'+P.pin).off(); $('waitMsg').textContent='El maestro te sacó de la sala'; $('waitSub').textContent='Si fue un error, recarga la página (F5) para volver a entrar.'; show('wait'); return; }
+  if(r.phase==='lobby'){ $('waitMsg').textContent='¡Estás dentro!'; $('waitSub').textContent='Espera a que el maestro empiece… ¡juega mientras tanto!'; show('wait'); if(!P.miniOn) startMini(); return; }
+  stopMini();
   if(r.phase==='present'){ clearInterval(P.tId); show('present'); return; }
   if(r.phase==='done'){ clearInterval(P.tId); show('done'); return; }
   if(r.phase==='step'){
@@ -220,10 +268,134 @@ function doSubmit(r, auto){
   $('waitMsg').textContent='¡Enviado! ✅'; $('waitSub').textContent='Espera a que todos terminen…'; show('wait');
 }
 
+/* ---- minijuego de espera (atrapa los círculos) ---- */
+function startMini(){
+  P.miniOn=true; P.miniScore=0; if($('miniScore'))$('miniScore').textContent='0';
+  if($('miniArea'))$('miniArea').innerHTML='';
+  $('miniGame').style.display='flex'; if($('waitResult'))$('waitResult').style.flex='0';
+  clearInterval(P.miniSpawn); P.miniSpawn=setInterval(spawnCircle,760);
+}
+function stopMini(){
+  if(!P.miniOn) return;
+  P.miniOn=false; clearInterval(P.miniSpawn); P.miniSpawn=null;
+  if($('miniArea'))$('miniArea').innerHTML='';
+  if($('miniGame'))$('miniGame').style.display='none'; if($('waitResult'))$('waitResult').style.flex='';
+}
+function spawnCircle(){
+  const area=$('miniArea'); if(!area||!P.miniOn) return;
+  const w=area.clientWidth,h=area.clientHeight; if(w<10||h<10) return;
+  const size=28+Math.random()*34;
+  const d=document.createElement('div'); d.className='mcircle';
+  d.style.width=d.style.height=size+'px';
+  d.style.left=Math.random()*(w-size)+'px'; d.style.top=Math.random()*(h-size)+'px';
+  const cols=['#e21b3c','#1368ce','#26890c','#ff8800','#9c27b0','#ffd000','#ff5ea8'];
+  d.style.background=cols[Math.floor(Math.random()*cols.length)];
+  d.onclick=()=>{ P.miniScore++; if($('miniScore'))$('miniScore').textContent=P.miniScore; d.remove(); };
+  area.appendChild(d);
+  setTimeout(()=>{ if(d.parentNode) d.remove(); },1300);
+}
+/* =================== MODO COPIA =================== */
+function cWaiting(msg){ $('waitMsg').textContent=msg; $('waitSub').textContent='Espera…'; show('wait'); }
+function cPhaseTimer(r, elId, onZero){
+  clearInterval(P.ctId); const dur=r.duration||60, started=r.startedAt||Date.now();
+  function tick(){ const left=Math.ceil(dur-(Date.now()-started)/1000); const el=$(elId); if(el)el.textContent=(left>0?left:0)+'s'; if(left<=0){ clearInterval(P.ctId); onZero(); } }
+  tick(); P.ctId=setInterval(tick,500);
+}
+function renderCopia(r){
+  if(r.phase==='lobby'){ P.cPhaseSet=''; P.cSubW=false; P.cSubD=false; P.cVoted={}; P.cVoteKey=-1; cWaiting2('¡Estás dentro!','Modo Copia · espera a que el maestro empiece…'); return; }
+  if(r.phase==='writing'){
+    if(P.cSubW){ cWaiting('¡Frase enviada! ✅'); return; }
+    if(P.cPhaseSet!=='writing'){ P.cPhaseSet='writing'; setupCWrite(r); }
+    return;
+  }
+  if(r.phase==='drawing'){
+    if(!P.cSubW){ sendCWrite(true); }
+    if(P.cSubD){ cWaiting('¡Dibujos enviados! ✅'); return; }
+    if(P.cPhaseSet!=='drawing'){ P.cPhaseSet='drawing'; setupCDraw(r); }
+    return;
+  }
+  if(r.phase==='showcase'){ if(!P.cSubD){ submitCDraws(); } setupCVote(r); return; }
+  if(r.phase==='ended'){ clearInterval(P.ctId); const sc=(r.scores&&r.scores[P.pid])||0; $('doneScore').textContent='Tus puntos: '+sc; show('done'); P.cPhaseSet=''; return; }
+}
+function cWaiting2(m,s){ $('waitMsg').textContent=m; $('waitSub').textContent=s; show('wait'); }
+function setupCWrite(r){ P.cSubW=false; $('cwInput').value=''; show('cWrite'); $('cwInput').focus(); cPhaseTimer(r,'cwTimer', ()=>{ if(!P.cSubW) sendCWrite(true); }); }
+function sendCWrite(auto){
+  if(P.cSubW) return; const t=$('cwInput')?$('cwInput').value.trim():'';
+  if(!t && !auto) return;
+  P.cSubW=true;
+  db.ref('copia/'+P.pin+'/prompts/'+P.pid).set({ authorId:P.pid, text: t||'(sin frase)' });
+  db.ref('rooms/'+P.pin+'/submittedW/'+P.pid).set(true);
+}
+function setupCDraw(r){
+  P.cSubD=false; P.cStrokes={}; P.cTasks=[]; P.cPrompts={};
+  db.ref('copia/'+P.pin+'/prompts').once('value').then(s=>{
+    const all=s.val()||{};
+    P.cTasks=Object.keys(all).filter(a=>a!==P.pid);
+    P.cTasks.forEach(a=>{ P.cPrompts[a]=(all[a]&&all[a].text)||'(sin frase)'; P.cStrokes[a]=[]; });
+    P.cCur=P.cTasks[0]||null;
+    show('cDraw'); setupCCanvas(); buildCTools(); renderCTabs(); loadCPrompt();
+    cPhaseTimer(r,'cdTimer', ()=>{ if(!P.cSubD) submitCDraws(); });
+  });
+}
+function renderCTabs(){ const box=$('cTabs'); if(!box)return; box.innerHTML='';
+  P.cTasks.forEach((a,i)=>{ const t=document.createElement('div'); t.className='ctab'+(a===P.cCur?' sel':'')+((P.cStrokes[a]&&P.cStrokes[a].length)?' done':'');
+    t.textContent=(i+1)+'. '+(P.cPrompts[a]||''); t.onclick=()=>{ P.cCur=a; loadCPrompt(); renderCTabs(); }; box.appendChild(t); });
+}
+function loadCPrompt(){ $('cPrompt').textContent = P.cCur? (P.cPrompts[P.cCur]||'') : '(no hay frases)'; redrawCCanvas(); }
+function setupCCanvas(){ const c=$('cCanvas'),w=$('cDrawWrap'); c.width=w.clientWidth||320; c.height=w.clientHeight||300;
+  const ctx=c.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,c.width,c.height); ctx.lineCap='round'; ctx.lineJoin='round'; P.cctx=ctx; }
+function redrawCCanvas(){ const c=$('cCanvas'); if(!P.cctx)return; P.cctx.fillStyle='#fff'; P.cctx.fillRect(0,0,c.width,c.height);
+  (P.cStrokes[P.cCur]||[]).forEach(st=>{ if(!st.pts||!st.pts.length)return; P.cctx.strokeStyle=st.c; P.cctx.lineWidth=st.w*c.width; P.cctx.beginPath();
+    st.pts.forEach((p,i)=>{ const x=p[0]*c.width,y=p[1]*c.height; if(i===0)P.cctx.moveTo(x,y); else P.cctx.lineTo(x,y); }); P.cctx.stroke(); }); }
+function buildCTools(){ const tb=$('cTools'); tb.innerHTML='';
+  PEN.forEach(col=>{ const s=document.createElement('div'); s.className='sw'+(col===P.cpen?' sel':''); s.style.background=col; s.onclick=()=>{ P.cpen=col; tb.querySelectorAll('.sw').forEach(x=>x.classList.remove('sel')); s.classList.add('sel'); }; tb.appendChild(s); });
+  const er=document.createElement('button'); er.className='tool'; er.textContent='Borrador'; er.onclick=()=>{ P.cpen='#ffffff'; tb.querySelectorAll('.sw').forEach(x=>x.classList.remove('sel')); }; tb.appendChild(er);
+  const cl=document.createElement('button'); cl.className='tool'; cl.textContent='Limpiar'; cl.onclick=()=>{ if(P.cCur){P.cStrokes[P.cCur]=[];} redrawCCanvas(); renderCTabs(); }; tb.appendChild(cl); }
+function cPenW(){ return P.cpen==='#ffffff'?0.05:0.008; }
+function ccpos(e){ const c=$('cCanvas'),r=c.getBoundingClientRect(); return {x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height}; }
+function initCCanvasEvents(){ const c=$('cCanvas'); if(!c)return;
+  c.addEventListener('pointerdown',e=>{ if(!P.cctx||!P.cCur)return; P.cdrawing=true; const p=ccpos(e); P.clast=p; P.ccurStroke={c:P.cpen,w:cPenW(),pts:[[r3(p.x),r3(p.y)]]}; try{c.setPointerCapture(e.pointerId);}catch(_){} });
+  c.addEventListener('pointermove',e=>{ if(!P.cdrawing||!P.cctx)return; const p=ccpos(e); P.cctx.strokeStyle=P.cpen; P.cctx.lineWidth=cPenW()*c.width; P.cctx.beginPath(); P.cctx.moveTo(P.clast.x*c.width,P.clast.y*c.height); P.cctx.lineTo(p.x*c.width,p.y*c.height); P.cctx.stroke(); P.clast=p; if(P.ccurStroke)P.ccurStroke.pts.push([r3(p.x),r3(p.y)]); });
+  const stop=()=>{ if(P.cdrawing){ P.cdrawing=false; if(P.ccurStroke&&P.ccurStroke.pts.length&&P.cCur){ (P.cStrokes[P.cCur]=P.cStrokes[P.cCur]||[]).push(P.ccurStroke); renderCTabs(); } P.ccurStroke=null; } };
+  c.addEventListener('pointerup',stop); c.addEventListener('pointercancel',stop); }
+function submitCDraws(){
+  if(P.cSubD) return; P.cSubD=true; clearInterval(P.ctId);
+  (P.cTasks||[]).forEach(a=>{ db.ref('copia/'+P.pin+'/draws/'+a+'/'+P.pid).set(P.cStrokes[a]||[]); });
+  db.ref('rooms/'+P.pin+'/submittedD/'+P.pid).set(true);
+  cWaiting('¡Dibujos enviados! ✅');
+}
+function setupCVote(r){
+  const idx=(r.showcase&&r.showcase.promptIndex)||0; const authorId=(r.order||[])[idx];
+  if(P.cVoteKey===idx) return; P.cVoteKey=idx; P.cVoted=P.cVoted||{};
+  db.ref('copia/'+P.pin+'/prompts/'+authorId).once('value').then(ps=>{ $('cvPrompt').textContent=(ps.val()&&ps.val().text)||'(frase)'; });
+  db.ref('copia/'+P.pin+'/draws/'+authorId).once('value').then(ds=>{
+    const set=ds.val()||{}; const grid=$('cvGrid'); grid.innerHTML=''; const dids=Object.keys(set);
+    if(dids.length===0){ grid.innerHTML='<div style="color:#fff;font-weight:800;grid-column:1/-1;text-align:center;">Sin dibujos.</div>'; }
+    dids.forEach(did=>{ const card=document.createElement('div'); card.className='cvcard'+(P.cVoted[authorId]===did?' voted':''); card.dataset.did=did;
+      const cv=document.createElement('canvas'); card.appendChild(cv); card.onclick=()=>voteFor(authorId,did); grid.appendChild(card);
+      requestAnimationFrame(()=>renderImgIntoP(cv, set[did]||[])); });
+  });
+  $('cvInstr').textContent = P.cVoted[authorId] ? '¡Voto registrado! Mira el proyector.' : 'Toca el dibujo que mejor representa la frase:';
+  show('cVote');
+}
+function voteFor(authorId,did){
+  P.cVoted=P.cVoted||{}; if(P.cVoted[authorId]) return; P.cVoted[authorId]=did;
+  db.ref('copia/'+P.pin+'/votes/'+authorId+'/'+did).transaction(v=>(v||0)+1);
+  document.querySelectorAll('#cvGrid .cvcard').forEach(c=>c.classList.toggle('voted', c.dataset.did===did));
+  $('cvInstr').textContent='¡Voto registrado! Mira el proyector.';
+}
+function renderImgIntoP(cv,img){
+  const w=cv.parentElement; cv.width=w.clientWidth||160; cv.height=120;
+  const ctx=cv.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,cv.width,cv.height); ctx.lineCap='round'; ctx.lineJoin='round';
+  (img||[]).forEach(st=>{ if(!st||!st.pts||!st.pts.length)return; ctx.strokeStyle=st.c||'#1a1037'; ctx.lineWidth=(st.w||0.008)*cv.width; ctx.beginPath();
+    st.pts.forEach((p,i)=>{ const x=p[0]*cv.width,y=p[1]*cv.height; if(i===0)ctx.moveTo(x,y); else ctx.lineTo(x,y); }); ctx.stroke(); }); }
+$('cwSend').onclick=()=>sendCWrite(false);
+
 $('joinBtn').onclick=joinGame;
 $('submitBtn').onclick=()=>{ /* obtener r actual */ db.ref('rooms/'+P.pin).once('value').then(s=>{ const r=s.val(); if(r&&r.phase==='step') doSubmit(r,false); }); };
 $('textInput').addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); $('submitBtn').click(); } });
 initCanvasEvents();
+initCCanvasEvents();
 </script>
 </body>
 </html>
