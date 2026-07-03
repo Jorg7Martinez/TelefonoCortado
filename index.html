@@ -314,7 +314,12 @@ function renderCopia(r){
     if(P.cPhaseSet!=='drawing'){ P.cPhaseSet='drawing'; setupCDraw(r); }
     return;
   }
-  if(r.phase==='showcase'){ if(!P.cSubD){ submitCDraws(); } setupCVote(r); return; }
+  if(r.phase==='showcase'){
+    if(!P.cSubD){ submitCDraws(); }
+    const sidx=(r.showcase&&r.showcase.promptIndex);
+    if(sidx===undefined||sidx<0){ cWaiting2('¡Listo! Preparando presentación…','Mira la pantalla del maestro.'); return; }
+    setupCVote(r); return;
+  }
   if(r.phase==='ended'){ clearInterval(P.ctId); const sc=(r.scores&&r.scores[P.pid])||0; $('doneScore').textContent='Tus puntos: '+sc; show('done'); P.cPhaseSet=''; return; }
 }
 function cWaiting2(m,s){ $('waitMsg').textContent=m; $('waitSub').textContent=s; show('wait'); }
