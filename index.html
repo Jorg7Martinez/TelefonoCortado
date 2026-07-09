@@ -158,6 +158,24 @@ let P={ pin:null, pid:'p'+Math.random().toString(36).slice(2,9), name:'', myInde
   cPhaseSet:'', cSubW:false, cSubD:false, cTasks:[], cPrompts:{}, cStrokes:{}, cCur:null, cctx:null, cdrawing:false, clast:null, ccurStroke:null, cpen:'#1a1037', ctId:null, cVoted:{}, cVoteKey:-1 };
 
 try{ firebase.initializeApp(firebaseConfig); db=firebase.database(); }catch(e){}
+/* diferencia entre el reloj de ESTA compu y el del servidor de Firebase.
+   Sirve para que el temporizador no dependa de que los relojes estén en hora. */
+P.serverOffset=0;
+try{ if(db) db.ref('.info/serverTimeOffset').on('value',s=>{ P.serverOffset=s.val()||0; }); }catch(e){}
+function serverNow(){ return Date.now()+(P.serverOffset||0); }
+/* Temporizador robusto e inmune a relojes desincronizados.
+   Calcula cuánto tiempo ya pasó según el reloj del servidor; si el dato es
+   incoherente (relojes en distinta hora, valor viejo) NO auto-envía: arranca
+   una cuenta local con la duración completa. Así el alumno SIEMPRE tiene su tiempo. */
+function startRobustTimer(dur, startedAt, elId, timerKey, onZero){
+  clearInterval(P[timerKey]);
+  let elapsed = (typeof startedAt==='number') ? (serverNow()-startedAt)/1000 : 0;
+  if(!(elapsed>=0) || elapsed>dur+2) elapsed=0;          // dato raro -> empezar de cero localmente
+  const deadline = Date.now() + Math.max(1,(dur-elapsed))*1000;  // ancla LOCAL, ya no depende del host
+  function tick(){ const left=Math.ceil((deadline-Date.now())/1000); const el=$(elId); if(el)el.textContent=(left>0?left:0)+'s';
+    if(left<=0){ clearInterval(P[timerKey]); onZero(); } }
+  tick(); P[timerKey]=setInterval(tick,250);
+}
 function setMe(){ document.querySelectorAll('.me').forEach(el=>{ if(el.id.startsWith('me')) el.innerHTML=`<b>${P.name}</b>`; }); }
 
 function joinGame(){
@@ -223,11 +241,9 @@ function setupTask(r){
   if(step===0){ showInputs(null); }
   else { db.ref('gartic/'+P.pin+'/books/'+b+'/'+(step-1)).once('value').then(s=>showInputs(s.val())); }
 
-  // temporizador
-  const dur=r.duration||60, started=r.startedAt||Date.now();
-  function tick(){ const left=Math.ceil(dur-(Date.now()-started)/1000); $('taskTimer').textContent=(left>0?left:0)+'s';
-    if(left<=0){ clearInterval(P.tId); doSubmit(r,true); } }
-  tick(); P.tId=setInterval(tick,500);
+  // temporizador robusto (inmune a relojes desincronizados entre computadoras)
+  const dur=r.duration||60;
+  startRobustTimer(dur, r.startedAt, 'taskTimer', 'tId', ()=>doSubmit(r,true));
   show('task');
 }
 
@@ -297,9 +313,8 @@ function spawnCircle(){
 /* =================== MODO COPIA =================== */
 function cWaiting(msg){ $('waitMsg').textContent=msg; $('waitSub').textContent='Espera…'; show('wait'); }
 function cPhaseTimer(r, elId, onZero){
-  clearInterval(P.ctId); const dur=r.duration||60, started=r.startedAt||Date.now();
-  function tick(){ const left=Math.ceil(dur-(Date.now()-started)/1000); const el=$(elId); if(el)el.textContent=(left>0?left:0)+'s'; if(left<=0){ clearInterval(P.ctId); onZero(); } }
-  tick(); P.ctId=setInterval(tick,500);
+  const dur=r.duration||60;
+  startRobustTimer(dur, r.startedAt, elId, 'ctId', onZero);
 }
 function renderCopia(r){
   if(r.phase==='lobby'){ P.cPhaseSet=''; P.cSubW=false; P.cSubD=false; P.cVoted={}; P.cVoteKey=-1; cWaiting2('¡Estás dentro!','Modo Copia · espera a que el maestro empiece…'); return; }
